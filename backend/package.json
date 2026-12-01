@@ -1,0 +1,54 @@
+{
+  "name": "@leadsphere/backend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test src/modules/leads/leads.schema.test.ts src/modules/leads/lead-import-csv.test.ts src/modules/search/search.schema.test.ts",
+    "worker:outbox": "node dist/workers/outbox.worker.js",
+    "worker:imports": "node dist/workers/lead-import.worker.js",
+    "worker:notifications": "node dist/workers/notification.worker.js",
+    "worker:analytics": "node dist/workers/analytics.worker.js",
+    "worker:follow-ups": "node dist/workers/follow-up-scheduler.worker.js",
+    "db:generate": "prisma generate",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:studio": "prisma studio"
+  },
+  "dependencies": {
+    "@clerk/express": "2.1.100",
+    "@elastic/elasticsearch": "8.19.2",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "bullmq": "6.7.10",
+    "cors": "2.8.5",
+    "csv-parse": "7.0.3",
+    "csv-stringify": "6.9.0",
+    "dotenv": "16.6.1",
+    "express": "5.3.0",
+    "helmet": "8.1.0",
+    "ioredis": "6.1.0",
+    "pg": "8.23.1",
+    "pino": "9.9.5",
+    "pino-http": "10.5.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.1",
+    "@types/cors": "2.8.19",
+    "@types/express": "5.0.3",
+    "@types/node": "24.3.0",
+    "eslint": "9.39.1",
+    "prisma": "7.10.1",
+    "tsx": "4.20.5",
+    "typescript": "5.9.2",
+    "typescript-eslint": "8.74.0"
+  },
+  "overrides": {
+    "effect": "3.22.1"
+  }
+}

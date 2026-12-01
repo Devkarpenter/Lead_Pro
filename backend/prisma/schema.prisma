@@ -1,0 +1,381 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OrganizationRole {
+  ADMIN
+  MANAGER
+  TEAM_LEAD
+  AGENT
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  LOST
+}
+
+enum LeadPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallOutcome {
+  ANSWERED
+  NO_ANSWER
+  BUSY
+  VOICEMAIL
+  FAILED
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+enum ActivityType {
+  NOTE
+  EMAIL
+  CALL
+  MEETING
+  STATUS_CHANGE
+  ASSIGNMENT
+  SYSTEM
+}
+
+enum NotificationType {
+  LEAD_ASSIGNED
+  FOLLOW_UP_REMINDER
+  SYSTEM
+}
+
+model Organization {
+  id                  String               @id @default(uuid()) @db.Uuid
+  clerkOrganizationId String?              @unique @map("clerk_organization_id")
+  name                String
+  slug                String               @unique
+  clerkUpdatedAt      DateTime?            @map("clerk_updated_at") @db.Timestamptz(6)
+  deletedAt           DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  members             OrganizationMember[]
+  teams               Team[]
+  leads               Lead[]
+  assignments         LeadAssignment[]
+  campaigns           Campaign[]
+  callLogs            CallLog[]
+  followUps           FollowUp[]
+  activities          Activity[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  outboxEvents        OutboxEvent[]
+
+  @@map("organizations")
+}
+
+model User {
+  id             String               @id @default(uuid()) @db.Uuid
+  clerkUserId    String               @unique @map("clerk_user_id")
+  email          String?              @unique
+  firstName      String?              @map("first_name")
+  lastName       String?              @map("last_name")
+  imageUrl       String?              @map("image_url")
+  isActive       Boolean              @default(true) @map("is_active")
+  clerkUpdatedAt DateTime?            @map("clerk_updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships    OrganizationMember[]
+
+  @@index([lastName, firstName, id])
+  @@map("users")
+}
+
+model OrganizationMember {
+  id                String           @id @default(uuid()) @db.Uuid
+  organizationId    String           @map("organization_id") @db.Uuid
+  userId            String           @map("user_id") @db.Uuid
+  clerkMembershipId String?          @unique @map("clerk_membership_id")
+  role              OrganizationRole @default(AGENT)
+  isActive          Boolean          @default(true) @map("is_active")
+  clerkUpdatedAt    DateTime?        @map("clerk_updated_at") @db.Timestamptz(6)
+  joinedAt          DateTime         @default(now()) @map("joined_at") @db.Timestamptz(6)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user              User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  teams             TeamMember[]
+  assignedLeads     Lead[]           @relation("LeadAssignee")
+  assignments       LeadAssignment[] @relation("AssignmentAssignee")
+  madeAssignments   LeadAssignment[] @relation("AssignmentActor")
+  callLogs          CallLog[]
+  assignedFollowUps FollowUp[]       @relation("FollowUpAssignee")
+  createdFollowUps  FollowUp[]       @relation("FollowUpCreator")
+  activities        Activity[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+
+  @@unique([organizationId, userId])
+  @@unique([id, organizationId])
+  @@index([organizationId, role, createdAt, id])
+  @@index([organizationId, isActive, createdAt, id])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+model Team {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String
+  description    String?
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members        TeamMember[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+  @@index([organizationId, createdAt, id])
+  @@map("teams")
+}
+
+model TeamMember {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  teamId         String             @map("team_id") @db.Uuid
+  userId         String             @map("user_id") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  team           Team               @relation(fields: [teamId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  member         OrganizationMember @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([organizationId, teamId, createdAt, id])
+  @@index([organizationId, userId])
+  @@map("team_members")
+}
+
+model Campaign {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  name           String
+  description    String?
+  status         CampaignStatus @default(DRAFT)
+  startsAt       DateTime?      @map("starts_at") @db.Timestamptz(6)
+  endsAt         DateTime?      @map("ends_at") @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leads          Lead[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+  @@index([organizationId, status, createdAt, id])
+  @@map("campaigns")
+}
+
+model Lead {
+  id               String              @id @default(uuid()) @db.Uuid
+  organizationId   String              @map("organization_id") @db.Uuid
+  campaignId       String?             @map("campaign_id") @db.Uuid
+  assignedToUserId String?             @map("assigned_to_user_id") @db.Uuid
+  firstName        String              @map("first_name")
+  lastName         String              @map("last_name")
+  email            String?
+  phone            String?
+  company          String?
+  designation      String?
+  city             String?
+  state            String?
+  country          String?
+  source           String?
+  status           LeadStatus          @default(NEW)
+  priority         LeadPriority        @default(MEDIUM)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaign         Campaign?           @relation(fields: [campaignId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  assignedTo       OrganizationMember? @relation("LeadAssignee", fields: [organizationId, assignedToUserId], references: [organizationId, userId], onDelete: Restrict)
+  assignments      LeadAssignment[]
+  callLogs         CallLog[]
+  followUps        FollowUp[]
+  activities       Activity[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, email])
+  @@index([organizationId, createdAt, id])
+  @@index([organizationId, status, createdAt, id])
+  @@index([organizationId, priority, createdAt, id])
+  @@index([organizationId, assignedToUserId, createdAt, id])
+  @@index([organizationId, campaignId, createdAt, id])
+  @@index([organizationId, city, createdAt, id])
+  @@index([organizationId, source, createdAt, id])
+  @@map("leads")
+}
+
+model LeadAssignment {
+  id               String              @id @default(uuid()) @db.Uuid
+  organizationId   String              @map("organization_id") @db.Uuid
+  leadId           String              @map("lead_id") @db.Uuid
+  assignedToUserId String              @map("assigned_to_user_id") @db.Uuid
+  assignedByUserId String?             @map("assigned_by_user_id") @db.Uuid
+  assignedAt       DateTime            @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  unassignedAt     DateTime?           @map("unassigned_at") @db.Timestamptz(6)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lead             Lead                @relation(fields: [leadId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  assignedTo       OrganizationMember  @relation("AssignmentAssignee", fields: [organizationId, assignedToUserId], references: [organizationId, userId], onDelete: Restrict)
+  assignedBy       OrganizationMember? @relation("AssignmentActor", fields: [organizationId, assignedByUserId], references: [organizationId, userId], onDelete: Restrict)
+
+  @@index([organizationId, leadId, assignedAt, id])
+  @@index([organizationId, assignedToUserId, assignedAt, id])
+  @@map("lead_assignments")
+}
+
+model CallLog {
+  id                String             @id @default(uuid()) @db.Uuid
+  organizationId    String             @map("organization_id") @db.Uuid
+  leadId            String             @map("lead_id") @db.Uuid
+  performedByUserId String             @map("performed_by_user_id") @db.Uuid
+  direction         CallDirection
+  outcome           CallOutcome?
+  durationSeconds   Int?               @map("duration_seconds")
+  notes             String?
+  calledAt          DateTime           @default(now()) @map("called_at") @db.Timestamptz(6)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lead              Lead               @relation(fields: [leadId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  performedBy       OrganizationMember @relation(fields: [organizationId, performedByUserId], references: [organizationId, userId], onDelete: Restrict)
+
+  @@index([organizationId, leadId, calledAt, id])
+  @@index([organizationId, performedByUserId, calledAt, id])
+  @@map("call_logs")
+}
+
+model FollowUp {
+  id               String              @id @default(uuid()) @db.Uuid
+  organizationId   String              @map("organization_id") @db.Uuid
+  leadId           String              @map("lead_id") @db.Uuid
+  assignedToUserId String              @map("assigned_to_user_id") @db.Uuid
+  createdByUserId  String?             @map("created_by_user_id") @db.Uuid
+  title            String
+  description      String?
+  dueAt            DateTime            @map("due_at") @db.Timestamptz(6)
+  reminderSentAt   DateTime?          @map("reminder_sent_at") @db.Timestamptz(6)
+  completedAt      DateTime?           @map("completed_at") @db.Timestamptz(6)
+  status           FollowUpStatus      @default(PENDING)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lead             Lead                @relation(fields: [leadId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  assignedTo       OrganizationMember  @relation("FollowUpAssignee", fields: [organizationId, assignedToUserId], references: [organizationId, userId], onDelete: Restrict)
+  createdBy        OrganizationMember? @relation("FollowUpCreator", fields: [organizationId, createdByUserId], references: [organizationId, userId], onDelete: Restrict)
+
+  @@index([organizationId, leadId, createdAt, id])
+  @@index([organizationId, assignedToUserId, status, dueAt, id])
+  @@index([status, dueAt, reminderSentAt, id])
+  @@map("follow_ups")
+}
+
+model Activity {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  leadId         String              @map("lead_id") @db.Uuid
+  actorUserId    String?             @map("actor_user_id") @db.Uuid
+  type           ActivityType
+  description    String
+  metadata       Json?
+  occurredAt     DateTime            @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lead           Lead                @relation(fields: [leadId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  actor          OrganizationMember? @relation(fields: [organizationId, actorUserId], references: [organizationId, userId], onDelete: Restrict)
+
+  @@index([organizationId, leadId, occurredAt, id])
+  @@index([organizationId, type, occurredAt, id])
+  @@map("activities")
+}
+
+model Notification {
+  id              String             @id @default(uuid()) @db.Uuid
+  organizationId  String             @map("organization_id") @db.Uuid
+  recipientUserId String             @map("recipient_user_id") @db.Uuid
+  type            NotificationType
+  title           String
+  body            String
+  readAt          DateTime?          @map("read_at") @db.Timestamptz(6)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recipient       OrganizationMember @relation(fields: [organizationId, recipientUserId], references: [organizationId, userId], onDelete: Cascade)
+
+  @@index([organizationId, recipientUserId, readAt, createdAt, id])
+  @@index([organizationId, createdAt, id])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  actorUserId    String?             @map("actor_user_id") @db.Uuid
+  action         String
+  entityType     String              @map("entity_type")
+  entityId       String              @map("entity_id") @db.Uuid
+  changes        Json?
+  ipAddress      String?             @map("ip_address")
+  userAgent      String?             @map("user_agent")
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor          OrganizationMember? @relation(fields: [organizationId, actorUserId], references: [organizationId, userId], onDelete: Restrict)
+
+  @@index([organizationId, entityType, entityId, createdAt, id])
+  @@index([organizationId, actorUserId, createdAt, id])
+  @@index([organizationId, createdAt, id])
+  @@map("audit_logs")
+}
+
+model OutboxEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  aggregateType  String       @map("aggregate_type")
+  aggregateId    String       @map("aggregate_id") @db.Uuid
+  eventType      String       @map("event_type")
+  payload        Json
+  availableAt    DateTime     @default(now()) @map("available_at") @db.Timestamptz(6)
+  processedAt    DateTime?    @map("processed_at") @db.Timestamptz(6)
+  attempts       Int          @default(0)
+  lastError      String?      @map("last_error")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([processedAt, availableAt, createdAt, id])
+  @@index([organizationId, aggregateType, aggregateId, createdAt, id])
+  @@map("outbox_events")
+}
